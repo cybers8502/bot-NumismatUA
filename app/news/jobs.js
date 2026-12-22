@@ -3,7 +3,7 @@
 // Scheduled work (see functions.js): find coin news and draft it for the
 // admins, and send out what they approved.
 
-const { GrammyError } = require('grammy');
+const { GrammyError, InputFile } = require('grammy');
 const { getAdminIds } = require('../admin');
 const { searchCoins } = require('../api');
 const { fetchChannelPosts } = require('./channel');
@@ -17,6 +17,8 @@ const MIN_POST_AGE_MS = 5 * MINUTE;
 // Keeps the first run, or one after a long outage, from drafting old news.
 const MAX_POST_AGE_MS = 3 * 24 * 60 * MINUTE;
 const ALERT_INTERVAL_MS = 24 * 60 * MINUTE;
+
+const PHOTO_TIMEOUT_MS = 20_000;
 
 const BATCH_SIZE = 20;
 const BATCH_INTERVAL_MS = 1000; // Telegram allows about 30 messages a second
@@ -52,6 +54,21 @@ async function findCoinId(title) {
   }
 }
 
+/** Downloads the picture: Telegram often can't fetch these URLs by itself. */
+async function downloadPhoto(url) {
+  if (!url) return null;
+  try {
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return new InputFile(Buffer.from(await res.arrayBuffer()), 'photo.jpg');
+  } catch (err) {
+    console.error('[news] photo download failed:', err.message);
+    return null;
+  }
+}
+
 /** Shows the draft to every admin. Returns the photo's file_id, if any. */
 async function sendForReview(api, news) {
   let fileId = null;
@@ -65,7 +82,7 @@ async function sendForReview(api, news) {
         message = await send(news);
       } catch (err) {
         if (!news.photo) throw err;
-        // Telegram could not load the picture; the text still matters.
+        // Telegram did not accept the picture; the text still matters.
         console.error('[news] photo failed:', err.message);
         message = await send({ ...news, photo: null });
       }
@@ -81,7 +98,8 @@ async function sendForReview(api, news) {
 
 /** Sent before it is stored, so that a failure leaves it open to a retry. */
 async function submitDraft(api, id, draft) {
-  const photo = await sendForReview(api, { id, ...draft });
+  const file = await downloadPhoto(draft.photo);
+  const photo = await sendForReview(api, { id, ...draft, photo: file });
   await store.createDraft(id, { ...draft, photo });
 }
 

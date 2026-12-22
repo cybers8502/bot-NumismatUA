@@ -12,7 +12,7 @@ jest.mock('../app/analytics', () => ({
   logEvent: jest.fn().mockResolvedValue(),
 }));
 
-const { GrammyError } = require('grammy');
+const { GrammyError, InputFile } = require('grammy');
 const { searchCoins } = require('../app/api');
 const {
   handleReviewCallback,
@@ -114,6 +114,14 @@ describe('drafts', () => {
 });
 
 describe('checkNews', () => {
+  beforeEach(() => {
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      arrayBuffer: async () => new ArrayBuffer(1),
+    });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
   const post = (id, h, text = COIN_POST) => ({
     id,
     date: hoursAgo(h),
@@ -135,6 +143,17 @@ describe('checkNews', () => {
     expect(store.createDraft.mock.calls.map(([id]) => id)).toEqual(['tg4']);
     expect(store.createDraft.mock.calls[0][1].photo).toBe('FILE');
     expect(api.sendPhoto).toHaveBeenCalledTimes(1);
+    // Uploaded, not passed as a URL: Telegram fails to fetch those.
+    expect(api.sendPhoto.mock.calls[0][1]).toBeInstanceOf(InputFile);
+  });
+
+  test('drafts without a photo when it cannot be downloaded', async () => {
+    fetch.mockResolvedValue({ ok: false, status: 404 });
+    fetchChannelPosts.mockResolvedValue([post(4, 3)]);
+    const api = makeApi();
+    await checkNews(api, NOW);
+    expect(api.sendMessage).toHaveBeenCalled();
+    expect(store.createDraft.mock.calls[0][1].photo).toBeNull();
   });
 
   test('is not stored when no admin got it, so it is retried', async () => {
@@ -272,9 +291,11 @@ describe('sale emails', () => {
   });
 
   test('drafts for admins only and keeps personal links out', async () => {
-    jest
-      .spyOn(global, 'fetch')
-      .mockResolvedValue({ ok: true, text: async () => MAIL });
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      text: async () => MAIL,
+      arrayBuffer: async () => new ArrayBuffer(1),
+    });
     const api = makeApi();
     const message = (id) => ({
       from: { id },

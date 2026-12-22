@@ -26,7 +26,7 @@ function getReviewKeyboard(news) {
     .text('❌ Пропустити', `news_skip_${id}`);
 }
 
-/** Sends the news as subscribers see it. `photo` is a URL or a file_id. */
+/** Sends the news as subscribers see it. `photo` is an InputFile or a file_id. */
 async function sendNews(api, chatId, news, keyboard = getNewsKeyboard(news)) {
   const html = renderNews(news);
   if (news.photo) {
