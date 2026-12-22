@@ -21,6 +21,7 @@ app/
   setupBot.js         # Реєстрація всіх хендлерів (single source of truth)
   api.js              # Всі GraphQL запити до WordPress
   session.js          # In-memory сесії: authToken, refreshToken
+  sessionStore.js     # Збереження сесій у Firestore (production)
   withAuth.js         # Авто-рефреш JWT при закінченні терміну дії
   utils.js            # escapeHtml
   commands/

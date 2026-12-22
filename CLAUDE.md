@@ -56,7 +56,7 @@ User message/callback
 
 **`app/withAuth.js`** — wraps authenticated API calls; on JWT expiry retries once after refreshing `authToken` via `refreshToken` from session.
 
-**`app/session.js`** — in-memory `Map` keyed by Telegram `userId`: `{ state, username, authToken, refreshToken, ... }`. Lost on process restart.
+**`app/session.js`** — in-memory `Map` keyed by Telegram `userId`: `{ state, username, authToken, refreshToken, ... }`. Handlers use it synchronously; in production `app/sessionStore.js` (middleware, first in `setupBot`) loads it from Firestore `bot_sessions/<userId>` before each update and saves it after if changed. Unfinished login/registration steps expire after 1 hour. Local polling (no `K_SERVICE`) stays in memory only.
 
 **`app/commands/login.js`** — a single text-message state machine (`handleAuthMessage`, intercepted in `bot.on('message:text', ...)` before falling back to search) drives three flows via `session.state`:
 - Login: `awaiting_username` → `awaiting_password` → `loginUser()`
@@ -88,7 +88,7 @@ Copy `.env.example` to `.env.development` for local dev.
 
 The bot runs as the 2nd-gen function `numismatWebhook` (Node 22, `europe-west3`) in its own GCP/Firebase project **`numismat-8502`** (`.firebaserc`). It is isolated from the unrelated `my-budget-eb39d` project it used to share — don't touch that one.
 
-- **Firestore** `(default)` in `numismat-8502` (`europe-central2`) stores analytics: `bot_events`, `bot_stats/counters`, `bot_users` (see `app/analytics.js`, `/stats`). `start` events store the deep-link source (`t.me/<bot>?start=<source>`), language, and username/premium flags; a user who blocks within 10 s of `/start` without doing anything gets `quickBlock: true`. `firebase-admin` uses the function's default credentials, so no key file is needed.
+- **Firestore** `(default)` in `numismat-8502` (`europe-central2`) stores user sessions (`bot_sessions`, contains JWTs; security rules deny all client access) and analytics: `bot_events`, `bot_stats/counters`, `bot_users` (see `app/analytics.js`, `/stats`). `start` events store the deep-link source (`t.me/<bot>?start=<source>`), language, and username/premium flags; a user who blocks within 10 s of `/start` without doing anything gets `quickBlock: true`. `firebase-admin` uses the function's default credentials, so no key file is needed.
 - **Secrets** (Secret Manager): `BOT_TOKEN`. Set with `firebase functions:secrets:set <NAME> --project numismat-8502`.
 - **Plain params** come from `.env.numismat-8502` (gitignored): `API_BASE_URL`, `WEBAPP_URL`, `BOT_ADMIN_IDS`.
 - **Required APIs:** Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Secret Manager, Firestore (already enabled).

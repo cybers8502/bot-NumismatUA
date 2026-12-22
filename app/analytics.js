@@ -1,6 +1,7 @@
 'use strict';
 
 const admin = require('firebase-admin');
+const { getDb } = require('./firestore');
 
 // Best-effort event logging to Firestore. Never throws — a stats outage
 // must not break the bot's actual functionality.
@@ -8,17 +9,6 @@ const admin = require('firebase-admin');
 // A block this soon after /start, with nothing done in between, is counted as
 // a "quick block": most likely an automated account, not a disappointed user.
 const QUICK_BLOCK_SECONDS = 10;
-
-let db = null;
-
-function getDb() {
-  if (db) return db;
-  if (!admin.apps.length) {
-    admin.initializeApp();
-  }
-  db = admin.firestore();
-  return db;
-}
 
 function isAdminId(userId) {
   return (process.env.BOT_ADMIN_IDS || '')

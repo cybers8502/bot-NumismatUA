@@ -10,6 +10,7 @@ const {
   BTN_LOGIN,
 } = require('./keyboard');
 const { handleApp } = require('./commands/app');
+const { persistSession, isPersistenceEnabled } = require('./sessionStore');
 const { getWebAppUrl } = require('./webapp');
 const { handleStats } = require('./commands/stats');
 const { handleMyChatMember } = require('./handlers/chatMember');
@@ -35,6 +36,9 @@ const {
  * @param {import('grammy').Bot} bot
  */
 function setupBot(bot) {
+  // Must come first: every handler below reads the session.
+  if (isPersistenceEnabled()) bot.use(persistSession);
+
   bot.command('start', handleStart);
   bot.command('search', handleSearch);
   bot.command('collection', handleCollection);
