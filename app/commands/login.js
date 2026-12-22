@@ -83,7 +83,7 @@ async function handleLogin(ctx) {
     .text('❓ Забули пароль?', 'auth_forgot_password');
 
   await ctx.reply(
-    '🔐 <b>Авторизація</b>\n\nВведіть облікові дані WordPress для доступу до колекції.',
+    '🔐 <b>Авторизація</b>\n\nУвійдіть або зареєструйтеся, щоб вести свою колекцію монет.',
     { parse_mode: 'HTML', reply_markup: keyboard },
   );
 }

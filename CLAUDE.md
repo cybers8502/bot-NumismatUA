@@ -35,7 +35,7 @@ Telegram bot for a Ukrainian numismatic (coin) catalogue backed by a WordPress G
 User message/callback
   → index.js (polling) / functions.js (webhook)
     → app/setupBot.js
-      → app/commands/start.js       /start
+      → app/commands/start.js       /start, example_<n> (one-tap example searches) → app/commands/search.js
       → app/commands/search.js      /search <query>  → app/api.js
       → app/commands/collection.js  /collection      → app/withAuth.js → app/api.js
       → app/commands/login.js       /login, /logout, register, forgot password
@@ -88,7 +88,7 @@ Copy `.env.example` to `.env.development` for local dev.
 
 The bot runs as the 2nd-gen function `numismatWebhook` (Node 22, `europe-west3`) in its own GCP/Firebase project **`numismat-8502`** (`.firebaserc`). It is isolated from the unrelated `my-budget-eb39d` project it used to share — don't touch that one.
 
-- **Firestore** `(default)` in `numismat-8502` (`europe-central2`) stores analytics: `bot_events`, `bot_stats/counters`, `bot_users` (see `app/analytics.js`, `/stats`). `firebase-admin` uses the function's default credentials, so no key file is needed.
+- **Firestore** `(default)` in `numismat-8502` (`europe-central2`) stores analytics: `bot_events`, `bot_stats/counters`, `bot_users` (see `app/analytics.js`, `/stats`). `start` events store the deep-link source (`t.me/<bot>?start=<source>`), language, and username/premium flags; a user who blocks within 10 s of `/start` without doing anything gets `quickBlock: true`. `firebase-admin` uses the function's default credentials, so no key file is needed.
 - **Secrets** (Secret Manager): `BOT_TOKEN`. Set with `firebase functions:secrets:set <NAME> --project numismat-8502`.
 - **Plain params** come from `.env.numismat-8502` (gitignored): `API_BASE_URL`, `WEBAPP_URL`, `BOT_ADMIN_IDS`.
 - **Required APIs:** Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Secret Manager, Firestore (already enabled).

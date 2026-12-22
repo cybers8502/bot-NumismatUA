@@ -12,9 +12,9 @@ async function handleMyChatMember(ctx) {
 
   const status = ctx.myChatMember.new_chat_member.status;
   if (status === 'kicked') {
-    await setBlockedStatus(ctx.from.id, true);
+    await setBlockedStatus(ctx.from.id, true, ctx.myChatMember.date);
   } else if (status === 'member') {
-    await setBlockedStatus(ctx.from.id, false);
+    await setBlockedStatus(ctx.from.id, false, ctx.myChatMember.date);
   }
 }
 

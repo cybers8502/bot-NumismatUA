@@ -18,6 +18,15 @@ async function handleSearch(ctx) {
     });
   }
 
+  await runSearch(ctx, query, 'typed');
+}
+
+/**
+ * @param {import('grammy').Context} ctx
+ * @param {string} query
+ * @param {'typed'|'example'} via how the search was started, for analytics
+ */
+async function runSearch(ctx, query, via) {
   let coins;
   try {
     coins = await searchCoins(query);
@@ -26,7 +35,11 @@ async function handleSearch(ctx) {
     return ctx.reply('⚠️ Не вдалося підключитися до API. Спробуйте пізніше.');
   }
 
-  logEvent('search', ctx.from.id, { query, resultCount: coins?.length ?? 0 });
+  logEvent('search', ctx.from.id, {
+    query,
+    resultCount: coins?.length ?? 0,
+    via,
+  });
 
   if (!Array.isArray(coins) || coins.length === 0) {
     return ctx.reply(
@@ -56,4 +69,4 @@ async function handleSearch(ctx) {
   }
 }
 
-module.exports = { handleSearch };
+module.exports = { handleSearch, runSearch };

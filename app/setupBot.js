@@ -1,6 +1,6 @@
 'use strict';
 
-const { handleStart } = require('./commands/start');
+const { handleStart, handleExampleCallback } = require('./commands/start');
 const { handleSearch } = require('./commands/search');
 const { handleCollection } = require('./commands/collection');
 const {
@@ -52,6 +52,7 @@ function setupBot(bot) {
   bot.hears(BTN_COLLECTION, handleCollection);
   bot.hears(BTN_LOGIN, handleLogin);
 
+  bot.callbackQuery(/^example_(\d+)$/, handleExampleCallback);
   bot.callbackQuery('auth_login', handleLoginCallback);
   bot.callbackQuery('auth_register', handleRegisterCallback);
   bot.callbackQuery('auth_forgot_password', handleForgotPasswordCallback);
