@@ -4,6 +4,8 @@ const { InlineKeyboard } = require('grammy');
 const { isAdminId } = require('../admin');
 const { logEvent } = require('../analytics');
 const { MAX_NEWS_LENGTH } = require('../news/draft');
+const { findMailLinks, fetchMailDraft } = require('../news/email');
+const { submitDraft } = require('../news/jobs');
 const { sendNews, getReviewKeyboard } = require('../news/messages');
 const store = require('../news/store');
 const { getSession, setSession } = require('../session');
@@ -111,10 +113,33 @@ async function handleNewsEditMessage(ctx) {
   return true;
 }
 
+/**
+ * Drafts news from links to NBU shop emails, see news/email.js.
+ * @returns {Promise<boolean>} whether the message had such links from an admin
+ */
+async function handleMailLinkMessage(ctx) {
+  if (!isAdminId(ctx.from.id)) return false;
+  const links = findMailLinks(ctx.message.text);
+  for (const { url, id } of links) {
+    try {
+      if (await store.getNews(id)) {
+        await ctx.reply('Чернетку з цього листа вже створено раніше.');
+        continue;
+      }
+      await submitDraft(ctx.api, id, await fetchMailDraft(url));
+    } catch (err) {
+      console.error('[news] email draft failed:', id, err.message);
+      await ctx.reply(`⚠️ Не вдалося зробити новину з листа: ${err.message}`);
+    }
+  }
+  return links.length > 0;
+}
+
 module.exports = {
   handleNews,
   handleSubscribeCallback,
   handleUnsubscribeCallback,
   handleReviewCallback,
   handleNewsEditMessage,
+  handleMailLinkMessage,
 };

@@ -17,6 +17,7 @@ const { searchCoins } = require('../app/api');
 const {
   handleReviewCallback,
   handleNewsEditMessage,
+  handleMailLinkMessage,
 } = require('../app/commands/news');
 const { parsePosts, fetchChannelPosts } = require('../app/news/channel');
 const {
@@ -25,6 +26,11 @@ const {
   buildDraftText,
   renderNews,
 } = require('../app/news/draft');
+const {
+  findMailLinks,
+  parseMail,
+  buildSaleText,
+} = require('../app/news/email');
 const { checkNews, sendApprovedNews } = require('../app/news/jobs');
 const store = require('../app/news/store');
 const { getSession, setSession } = require('../app/session');
@@ -230,5 +236,58 @@ describe('review', () => {
 
     setSession(1, { state: 'awaiting_username' });
     expect(await handleNewsEditMessage(message)).toBe(false);
+  });
+});
+
+describe('sale emails', () => {
+  const LINK = 'https://app.sendexpert.com/ua/view/11-222-abc123';
+  const MAIL =
+    '<img src="http://x/banner.jpg"><p><strong>Шановний клієнте!</strong></p>' +
+    '<p>23 грудня 2026 року з 10:00 починається <span>реалізація</span></p>' +
+    '<p style="a"><strong>Монета «А<br/>“Б”»</strong></p><p>Опис</p>' +
+    '<img src="http://x/фото.png">' +
+    '<p>номіналом 5 гривень буде доступною у кількості <strong>2103</strong> шт., із лімітом кожним клієнтом по <b>1</b><span> шт.</span></p>';
+
+  afterEach(() => jest.restoreAllMocks());
+
+  test('finds each email once', () => {
+    expect(
+      findMailLinks(`${LINK} ${LINK} https://evil.com/ua/view/1-2-a`),
+    ).toEqual([{ url: LINK, id: 'mail222' }]);
+  });
+
+  test('reads the start, items and the photo of the first item', () => {
+    const mail = parseMail(MAIL);
+    expect(mail.photo).toBe('http://x/%D1%84%D0%BE%D1%82%D0%BE.png');
+    expect(buildSaleText(mail)).toBe(
+      '🔔 Старт продажу: 23 грудня 2026 року з 10:00\n\n▪️ Монета «А “Б”»\n5 гривень, 2103 шт., до 1 шт. на клієнта',
+    );
+  });
+
+  test('keeps a long list within the limit', () => {
+    const { start, items } = parseMail(MAIL);
+    const text = buildSaleText({ start, items: Array(40).fill(items[0]) });
+    expect(text.length).toBeLessThanOrEqual(900);
+    expect(text).toMatch(/…і ще \d+$/);
+  });
+
+  test('drafts for admins only and keeps personal links out', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue({ ok: true, text: async () => MAIL });
+    const api = makeApi();
+    const message = (id) => ({
+      from: { id },
+      api,
+      message: { text: LINK },
+      reply: jest.fn(),
+    });
+    expect(await handleMailLinkMessage(message(2))).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+
+    expect(await handleMailLinkMessage(message(1))).toBe(true);
+    const [id, draft] = store.createDraft.mock.calls[0];
+    expect(id).toBe('mail222');
+    expect(JSON.stringify(draft)).not.toContain('sendexpert');
   });
 });

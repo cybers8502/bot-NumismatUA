@@ -16,6 +16,7 @@ const {
   handleUnsubscribeCallback,
   handleReviewCallback,
   handleNewsEditMessage,
+  handleMailLinkMessage,
 } = require('./commands/news');
 const { handleApp } = require('./commands/app');
 const { persistSession, isPersistenceEnabled } = require('./sessionStore');
@@ -86,7 +87,9 @@ function setupBot(bot) {
 
   bot.on('message:text', async (ctx) => {
     const handled =
-      (await handleNewsEditMessage(ctx)) || (await handleAuthMessage(ctx));
+      (await handleNewsEditMessage(ctx)) ||
+      (await handleMailLinkMessage(ctx)) ||
+      (await handleAuthMessage(ctx));
     if (!handled) {
       await handleSearch(ctx);
     }

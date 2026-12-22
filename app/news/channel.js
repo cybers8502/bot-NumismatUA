@@ -72,4 +72,4 @@ async function fetchChannelPosts() {
   return posts;
 }
 
-module.exports = { fetchChannelPosts, parsePosts };
+module.exports = { fetchChannelPosts, parsePosts, htmlToText };

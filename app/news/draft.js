@@ -64,13 +64,13 @@ function buildDraftText(text) {
 }
 
 /** HTML of the message subscribers get. */
-function renderNews({ text, sourceUrl }) {
+function renderNews({ text, sourceUrl, sourceLabel = 'Джерело: НБУ' }) {
   const [title, ...rest] = text.split('\n');
   return [
     `<b>${escapeHtml(title)}</b>`,
     ...rest.map(escapeHtml),
     '',
-    `<a href="${sourceUrl}">Джерело: НБУ</a>`,
+    `<a href="${sourceUrl}">${escapeHtml(sourceLabel)}</a>`,
   ].join('\n');
 }
 

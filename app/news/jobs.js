@@ -79,6 +79,12 @@ async function sendForReview(api, news) {
   return fileId;
 }
 
+/** Sent before it is stored, so that a failure leaves it open to a retry. */
+async function submitDraft(api, id, draft) {
+  const photo = await sendForReview(api, { id, ...draft });
+  await store.createDraft(id, { ...draft, photo });
+}
+
 async function checkNews(api, nowMs = Date.now()) {
   let posts;
   try {
@@ -109,9 +115,7 @@ async function checkNews(api, nowMs = Date.now()) {
       coinId: await findCoinId(extractFacts(post.text).title),
     };
     try {
-      // Sent before it is stored: if this fails, the next run tries again.
-      const photo = await sendForReview(api, { id, ...draft });
-      await store.createDraft(id, { ...draft, photo });
+      await submitDraft(api, id, draft);
     } catch (err) {
       console.error('[news] draft failed:', id, err.message);
     }
@@ -175,4 +179,4 @@ async function sendApprovedNews(api, budgetMs) {
   }
 }
 
-module.exports = { checkNews, sendApprovedNews };
+module.exports = { checkNews, submitDraft, sendApprovedNews };
