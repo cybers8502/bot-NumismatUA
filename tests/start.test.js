@@ -45,9 +45,10 @@ describe('/start', () => {
     const ctx = startCtx();
     await handleStart(ctx);
     const buttons = inlineButtons(ctx);
-    expect(buttons.filter((b) => b.callback_data)).toHaveLength(
-      EXAMPLE_QUERIES.length,
-    );
+    expect(
+      buttons.filter((b) => b.callback_data?.startsWith('example_')),
+    ).toHaveLength(EXAMPLE_QUERIES.length);
+    expect(buttons.some((b) => b.callback_data === 'news_sub')).toBe(true);
     expect(buttons.at(-1).web_app.url).toBe('https://example.com');
   });
 

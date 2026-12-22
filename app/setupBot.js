@@ -8,7 +8,15 @@ const {
   BTN_SEARCH,
   BTN_COLLECTION,
   BTN_LOGIN,
+  BTN_NEWS,
 } = require('./keyboard');
+const {
+  handleNews,
+  handleSubscribeCallback,
+  handleUnsubscribeCallback,
+  handleReviewCallback,
+  handleNewsEditMessage,
+} = require('./commands/news');
 const { handleApp } = require('./commands/app');
 const { persistSession, isPersistenceEnabled } = require('./sessionStore');
 const { getWebAppUrl } = require('./webapp');
@@ -43,6 +51,7 @@ function setupBot(bot) {
   bot.command('search', handleSearch);
   bot.command('collection', handleCollection);
   bot.command('login', handleLogin);
+  bot.command('news', handleNews);
   bot.command('app', handleApp);
   bot.command('stats', handleStats);
 
@@ -55,6 +64,7 @@ function setupBot(bot) {
   );
   bot.hears(BTN_COLLECTION, handleCollection);
   bot.hears(BTN_LOGIN, handleLogin);
+  bot.hears(BTN_NEWS, handleNews);
 
   bot.callbackQuery(/^example_(\d+)$/, handleExampleCallback);
   bot.callbackQuery('auth_login', handleLoginCallback);
@@ -66,12 +76,17 @@ function setupBot(bot) {
   bot.callbackQuery(/^gallery_(\d+)$/, handleGalleryCallback);
   bot.callbackQuery(/^chart_(\d+)$/, handleChartCallback);
 
+  bot.callbackQuery('news_sub', handleSubscribeCallback);
+  bot.callbackQuery('news_unsub', handleUnsubscribeCallback);
+  bot.callbackQuery(/^news_(send|edit|skip)_(\w+)$/, handleReviewCallback);
+
   // Fires when a user blocks/unblocks the bot; part of Telegram's default
   // allowed_updates, so no webhook change is needed.
   bot.on('my_chat_member', handleMyChatMember);
 
   bot.on('message:text', async (ctx) => {
-    const handled = await handleAuthMessage(ctx);
+    const handled =
+      (await handleNewsEditMessage(ctx)) || (await handleAuthMessage(ctx));
     if (!handled) {
       await handleSearch(ctx);
     }
@@ -88,6 +103,7 @@ function setupBot(bot) {
       { command: 'start', description: 'Почати роботу' },
       { command: 'search', description: 'Пошук монети за назвою' },
       { command: 'collection', description: 'Моя колекція' },
+      { command: 'news', description: 'Новини про нові монети' },
       { command: 'login', description: 'Авторизація' },
       ...(getWebAppUrl()
         ? [{ command: 'app', description: 'Відкрити додаток' }]

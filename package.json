@@ -6,7 +6,7 @@
   "scripts": {
     "polling": "NODE_ENV=production node index.js",
     "dev": "NODE_ENV=development node index.js",
-    "deploy": "firebase deploy --only functions:numismatWebhook --project numismat-8502",
+    "deploy": "firebase deploy --only functions --project numismat-8502",
     "prepare": "node -e \"if (!process.env.CI) require('child_process').execSync('husky', {stdio:'inherit'})\" || true"
   },
   "keywords": [

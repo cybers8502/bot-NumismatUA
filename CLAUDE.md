@@ -39,6 +39,7 @@ User message/callback
       → app/commands/search.js      /search <query>  → app/api.js
       → app/commands/collection.js  /collection      → app/withAuth.js → app/api.js
       → app/commands/login.js       /login, /logout, register, forgot password
+      → app/commands/news.js        /news subscription, admin review of news drafts
       → app/handlers/callbacks.js   coin_<id> / add_<id> / gallery_<id> / chart_<id> → app/api.js
 ```
 
@@ -73,6 +74,12 @@ Password reset emails a WordPress-generated link pointing at `wp-login.php?actio
 - `gallery_(\d+)`: sends up to 5 photos as media group
 - `chart_(\d+)`: renders `getPriceHistory` as a line chart via `app/chart.js` (QuickChart.io short-URL API) and sends it as a photo
 
+**`app/news/`** — news about new NBU coins, sent only to subscribers and only after an admin approves:
+- `newsCheck` (every 15 min) → `checkNews()`: parses the public page `t.me/s/nbu_ua` (`channel.js`; HTML, so admins get an alert if parsing fails), filters coin posts and builds a short text (`draft.js`), sends it to `BOT_ADMIN_IDS` with ✅/✏️/❌ buttons. Posts older than 3 days are ignored
+- `newsSend` (every 5 min) → `sendApprovedNews()`: sends in batches of 20, resuming from a cursor saved *before* each batch, so a crash never sends twice
+- Firestore (`store.js`): `bot_news/<tg<postId>>` (`draft` → `approved` → `sent`, or `skipped`), `bot_subscribers/<userId>` (exists = subscribed; deleted on a 403), `bot_news_state`
+- Approval uses the strict `isAdminId()` from `app/admin.js`: with `BOT_ADMIN_IDS` unset nobody can approve, unlike `/stats`
+
 ## Environment variables
 
 | Variable | Description |
@@ -80,7 +87,7 @@ Password reset emails a WordPress-generated link pointing at `wp-login.php?actio
 | `BOT_TOKEN` | Telegram bot token (Secret Manager in prod) |
 | `API_BASE_URL` | WPGraphQL endpoint |
 | `WEBAPP_URL` | Public URL of the r-numismat Mini App; unset disables the Mini App button and `/app` |
-| `BOT_ADMIN_IDS` | Comma-separated Telegram IDs allowed to run `/stats`; unset leaves it open (set in `.env.numismat-8502` for prod) |
+| `BOT_ADMIN_IDS` | Comma-separated Telegram IDs who review news drafts and may run `/stats`; unset leaves `/stats` open and disables news drafts (set in `.env.numismat-8502` for prod) |
 
 Copy `.env.example` to `.env.development` for local dev.
 
@@ -91,7 +98,8 @@ The bot runs as the 2nd-gen function `numismatWebhook` (Node 22, `europe-west3`)
 - **Firestore** `(default)` in `numismat-8502` (`europe-central2`) stores user sessions (`bot_sessions`, contains JWTs; security rules deny all client access) and analytics: `bot_events`, `bot_stats/counters`, `bot_users` (see `app/analytics.js`, `/stats`). `start` events store the deep-link source (`t.me/<bot>?start=<source>`), language, and username/premium flags; a user who blocks within 10 s of `/start` without doing anything gets `quickBlock: true`. `firebase-admin` uses the function's default credentials, so no key file is needed.
 - **Secrets** (Secret Manager): `BOT_TOKEN`. Set with `firebase functions:secrets:set <NAME> --project numismat-8502`.
 - **Plain params** come from `.env.numismat-8502` (gitignored): `API_BASE_URL`, `WEBAPP_URL`, `BOT_ADMIN_IDS`.
-- **Required APIs:** Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Secret Manager, Firestore (already enabled).
+- **Scheduled functions:** `newsCheck`, `newsSend` (Cloud Scheduler).
+- **Required APIs:** Cloud Scheduler (for the news functions), Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Secret Manager, Firestore (all but Cloud Scheduler already enabled).
 - **Image cleanup:** `firebase functions:artifacts:setpolicy --location europe-west3 --project numismat-8502` (already applied, 1 day).
 
 ```bash

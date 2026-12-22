@@ -4,8 +4,10 @@
 // Local development still uses index.js (long-polling).
 
 const { onRequest } = require('firebase-functions/v2/https');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret, defineString } = require('firebase-functions/params');
-const { Bot, webhookCallback } = require('grammy');
+const { Api, Bot, webhookCallback } = require('grammy');
+const { checkNews, sendApprovedNews } = require('./app/news/jobs');
 const { setupBot } = require('./app/setupBot');
 
 const botToken = defineSecret('BOT_TOKEN');
@@ -26,16 +28,46 @@ function getHandler() {
   return handler;
 }
 
+// Expose plain env vars so app/ can read process.env as usual
+function exposeParams() {
+  process.env.API_BASE_URL = apiBaseUrl.value();
+  process.env.WEBAPP_URL = webAppUrl.value();
+  process.env.BOT_ADMIN_IDS = botAdminIds.value();
+}
+
 exports.numismatWebhook = onRequest(
   {
     region: 'europe-west3',
     secrets: [botToken],
   },
   (req, res) => {
-    // Expose plain env vars so app/api.js can read process.env as usual
-    process.env.API_BASE_URL = apiBaseUrl.value();
-    process.env.WEBAPP_URL = webAppUrl.value();
-    process.env.BOT_ADMIN_IDS = botAdminIds.value();
+    exposeParams();
     return getHandler()(req, res);
+  },
+);
+
+const scheduleOptions = {
+  region: 'europe-west3',
+  timeZone: 'Europe/Kyiv',
+  secrets: [botToken],
+  maxInstances: 1,
+};
+
+// Drafts coin news from the NBU channel for the admins to review.
+exports.newsCheck = onSchedule(
+  { ...scheduleOptions, schedule: 'every 15 minutes', timeoutSeconds: 120 },
+  () => {
+    exposeParams();
+    return checkNews(new Api(botToken.value()));
+  },
+);
+
+// Sends approved news. Stops well before the next run starts, so that two
+// runs never send at the same time.
+exports.newsSend = onSchedule(
+  { ...scheduleOptions, schedule: 'every 5 minutes', timeoutSeconds: 280 },
+  () => {
+    exposeParams();
+    return sendApprovedNews(new Api(botToken.value()), 200_000);
   },
 );

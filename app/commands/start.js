@@ -26,6 +26,8 @@ function getStartKeyboard(ctx) {
     if (i % 2 === 1) keyboard.row();
   });
 
+  keyboard.row().text('🔔 Новини про нові монети', 'news_sub');
+
   // Telegram rejects web_app inline buttons outside private chats.
   const webAppUrl = getWebAppUrl();
   if (webAppUrl && ctx.chat?.type === 'private') {
