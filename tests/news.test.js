@@ -1,6 +1,7 @@
 'use strict';
 
 jest.mock('../app/news/store');
+jest.mock('../app/news/mailbox');
 jest.mock('../app/news/channel', () => ({
   ...jest.requireActual('../app/news/channel'),
   fetchChannelPosts: jest.fn(),
@@ -31,7 +32,8 @@ const {
   parseMail,
   buildSaleText,
 } = require('../app/news/email');
-const { checkNews, sendApprovedNews } = require('../app/news/jobs');
+const { checkMail, checkNews, sendApprovedNews } = require('../app/news/jobs');
+const { fetchSaleMails } = require('../app/news/mailbox');
 const store = require('../app/news/store');
 const { getSession, setSession } = require('../app/session');
 
@@ -310,5 +312,37 @@ describe('sale emails', () => {
     const [id, draft] = store.createDraft.mock.calls[0];
     expect(id).toBe('mail222');
     expect(JSON.stringify(draft)).not.toContain('sendexpert');
+  });
+
+  describe('checkMail', () => {
+    const TRACK =
+      '<a href="http://app.sendexpert.com/ru/track/11-222-abc"></a>';
+
+    test('drafts an email once, under the same id as its link', async () => {
+      fetchSaleMails.mockResolvedValue([{ key: 'msg1', html: MAIL + TRACK }]);
+      await checkMail(makeApi(), {});
+      expect(store.createDraft.mock.calls[0][0]).toBe('mail222');
+      store.getNews.mockResolvedValue({});
+      await checkMail(makeApi(), {});
+      expect(store.createDraft).toHaveBeenCalledTimes(1);
+    });
+
+    test('reports an email it cannot read once', async () => {
+      fetchSaleMails.mockResolvedValue([{ key: 'msg1', html: '<p>Х</p>' }]);
+      const api = makeApi();
+      await checkMail(api, {});
+      expect(store.markUnrecognized).toHaveBeenCalledWith('msg1');
+      store.getNews.mockResolvedValue({});
+      await checkMail(api, {});
+      expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    });
+
+    test('alerts the admins when the mailbox cannot be read', async () => {
+      fetchSaleMails.mockRejectedValue(new Error('Login failed'));
+      store.shouldAlert.mockResolvedValue(true);
+      const api = makeApi();
+      await checkMail(api, {});
+      expect(api.sendMessage.mock.calls[0][1]).toContain('Login failed');
+    });
   });
 });

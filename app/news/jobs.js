@@ -8,6 +8,8 @@ const { getAdminIds } = require('../admin');
 const { searchCoins } = require('../api');
 const { fetchChannelPosts } = require('./channel');
 const { isCoinNews, extractFacts, buildDraftText } = require('./draft');
+const { draftFromMail, findMailingId } = require('./email');
+const { fetchSaleMails } = require('./mailbox');
 const { sendNews, getReviewKeyboard } = require('./messages');
 const store = require('./store');
 
@@ -109,7 +111,7 @@ async function checkNews(api, nowMs = Date.now()) {
     posts = await fetchChannelPosts();
   } catch (err) {
     console.error('[news] channel check failed:', err.message);
-    if (await store.shouldAlert(ALERT_INTERVAL_MS)) {
+    if (await store.shouldAlert('channel', ALERT_INTERVAL_MS)) {
       await notifyAdmins(
         api,
         `⚠️ Не вдалося прочитати канал НБУ: ${err.message}`,
@@ -136,6 +138,44 @@ async function checkNews(api, nowMs = Date.now()) {
       await submitDraft(api, id, draft);
     } catch (err) {
       console.error('[news] draft failed:', id, err.message);
+    }
+  }
+}
+
+/** Drafts sale starts from the NBU shop emails in the mailbox. */
+async function checkMail(api, auth) {
+  let mails;
+  try {
+    mails = await fetchSaleMails(auth);
+  } catch (err) {
+    // For a refused login the useful part is in responseText.
+    const reason = err.responseText || err.message;
+    console.error('[news] mailbox check failed:', reason);
+    if (await store.shouldAlert('mailbox', ALERT_INTERVAL_MS)) {
+      await notifyAdmins(
+        api,
+        `⚠️ Не вдалося прочитати пошту з листами НБУ: ${reason}`,
+      );
+    }
+    return;
+  }
+
+  for (const { key, html } of mails) {
+    const mailingId = findMailingId(html);
+    const draft = draftFromMail(html);
+    try {
+      if (mailingId && draft) {
+        const id = `mail${mailingId}`;
+        if (!(await store.getNews(id))) await submitDraft(api, id, draft);
+      } else if (!(await store.getNews(key))) {
+        await store.markUnrecognized(key);
+        await notifyAdmins(
+          api,
+          '⚠️ Прийшов лист НБУ про початок продажу, але бот не зміг зробити з нього новину. Перегляньте його в пошті.',
+        );
+      }
+    } catch (err) {
+      console.error('[news] email draft failed:', err.message);
     }
   }
 }
@@ -197,4 +237,4 @@ async function sendApprovedNews(api, budgetMs) {
   }
 }
 
-module.exports = { checkNews, submitDraft, sendApprovedNews };
+module.exports = { checkNews, checkMail, submitDraft, sendApprovedNews };

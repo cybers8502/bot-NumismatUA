@@ -4,11 +4,12 @@ const admin = require('firebase-admin');
 const { getDb } = require('../firestore');
 
 // bot_news/<id>: { status, text, sourceUrl, photo, coinId, cursor, sent, failed }
-//   status: draft → approved → sent, or draft → skipped
+//   status: draft → approved → sent, or draft → skipped;
+//   unrecognized (msg<hash>): an email the bot could not read
 // bot_subscribers/<userId>: exists only while the user is subscribed
 const newsRef = (id) => getDb().collection('bot_news').doc(id);
 const subscribers = () => getDb().collection('bot_subscribers');
-const stateRef = () => getDb().collection('bot_news_state').doc('alerts');
+const alertRef = (name) => getDb().collection('bot_news_state').doc(name);
 const now = () => admin.firestore.FieldValue.serverTimestamp();
 
 async function isSubscribed(userId) {
@@ -41,6 +42,11 @@ async function createDraft(id, draft) {
   await newsRef(id).create({ ...draft, status: 'draft', createdAt: now() });
 }
 
+/** Remembers an email that made no news, so that it is reported only once. */
+async function markUnrecognized(id) {
+  await newsRef(id).set({ status: 'unrecognized', createdAt: now() });
+}
+
 async function updateNews(id, fields) {
   await newsRef(id).update({ ...fields, updatedAt: now() });
 }
@@ -68,10 +74,10 @@ async function getApprovedNews() {
 }
 
 /** True at most once per `intervalMs`, to keep a lasting failure quiet. */
-async function shouldAlert(intervalMs) {
-  const last = (await stateRef().get()).data()?.lastAlertAt;
+async function shouldAlert(name, intervalMs) {
+  const last = (await alertRef(name).get()).data()?.lastAlertAt;
   if (last && Date.now() - last.toMillis() < intervalMs) return false;
-  await stateRef().set({ lastAlertAt: now() });
+  await alertRef(name).set({ lastAlertAt: now() });
   return true;
 }
 
@@ -82,6 +88,7 @@ module.exports = {
   getSubscribersAfter,
   getNews,
   createDraft,
+  markUnrecognized,
   updateNews,
   updateDraft,
   getApprovedNews,

@@ -9,6 +9,7 @@ const { htmlToText } = require('./channel');
 const { MAX_NEWS_LENGTH } = require('./draft');
 
 const SHOP_URL = 'https://coins.bank.gov.ua';
+const IMAGE_URL = /^https?:\/\/app\.sendexpert\.com\//;
 const FETCH_TIMEOUT_MS = 20_000;
 const LINK = /https:\/\/app\.sendexpert\.com\/\w+\/view\/\d+-(\d+)-[\da-f]+/g;
 
@@ -84,23 +85,43 @@ function buildSaleText({ start, items }) {
   return lines.join('\n');
 }
 
-/** Fetches the email and returns a draft for store.createDraft(). */
+/** The id shared by all copies of one mailing, taken from the email's links. */
+function findMailingId(html) {
+  return (
+    html.match(/app\.sendexpert\.com\/\w+\/\w+\/\d+-(\d+)-[\da-f]+/)?.[1] ??
+    null
+  );
+}
+
+/** @returns {object|null} a draft for store.createDraft(), null if not a sale */
+function draftFromMail(html) {
+  const mail = parseMail(html);
+  if (!mail.start || !mail.items.length) return null;
+  return {
+    text: buildSaleText(mail),
+    sourceUrl: SHOP_URL,
+    sourceLabel: 'Купити в інтернет-магазині НБУ',
+    // Anyone can write to the mailbox, so don't fetch pictures from anywhere.
+    photo: IMAGE_URL.test(mail.photo ?? '') ? mail.photo : null,
+    coinId: null,
+  };
+}
+
 async function fetchMailDraft(url) {
   const res = await fetch(url, {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const mail = parseMail(await res.text());
-  if (!mail.start || !mail.items.length) {
-    throw new Error('No sale date or items found in the email');
-  }
-  return {
-    text: buildSaleText(mail),
-    sourceUrl: SHOP_URL,
-    sourceLabel: 'Купити в інтернет-магазині НБУ',
-    photo: mail.photo,
-    coinId: null,
-  };
+  const draft = draftFromMail(await res.text());
+  if (!draft) throw new Error('No sale date or items found in the email');
+  return draft;
 }
 
-module.exports = { findMailLinks, parseMail, buildSaleText, fetchMailDraft };
+module.exports = {
+  findMailLinks,
+  findMailingId,
+  parseMail,
+  buildSaleText,
+  draftFromMail,
+  fetchMailDraft,
+};

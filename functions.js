@@ -7,12 +7,14 @@ const { onRequest } = require('firebase-functions/v2/https');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const { Api, Bot, webhookCallback } = require('grammy');
-const { checkNews, sendApprovedNews } = require('./app/news/jobs');
+const { checkMail, checkNews, sendApprovedNews } = require('./app/news/jobs');
 const { setupBot } = require('./app/setupBot');
 
 const botToken = defineSecret('BOT_TOKEN');
+const newsMailPassword = defineSecret('NEWS_MAIL_PASSWORD');
 const apiBaseUrl = defineString('API_BASE_URL');
 const webAppUrl = defineString('WEBAPP_URL', { default: '' });
+const newsMailUser = defineString('NEWS_MAIL_USER', { default: '' });
 const botAdminIds = defineString('BOT_ADMIN_IDS', { default: '' });
 
 // Lazy init: bot is created on first request so Firebase CLI can analyze
@@ -59,6 +61,25 @@ exports.newsCheck = onSchedule(
   () => {
     exposeParams();
     return checkNews(new Api(botToken.value()));
+  },
+);
+
+// Drafts sale starts from the NBU shop emails.
+exports.newsMail = onSchedule(
+  {
+    ...scheduleOptions,
+    secrets: [botToken, newsMailPassword],
+    schedule: 'every 5 minutes',
+    timeoutSeconds: 120,
+  },
+  () => {
+    exposeParams();
+    const user = newsMailUser.value();
+    if (!user) return undefined;
+    return checkMail(new Api(botToken.value()), {
+      user,
+      password: newsMailPassword.value().trim(),
+    });
   },
 );
 

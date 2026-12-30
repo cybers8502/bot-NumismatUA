@@ -76,7 +76,7 @@ Password reset emails a WordPress-generated link pointing at `wp-login.php?actio
 
 **`app/news/`** — news about new NBU coins, sent only to subscribers and only after an admin approves:
 - `newsCheck` (every 15 min) → `checkNews()`: parses the public page `t.me/s/nbu_ua` (`channel.js`; HTML, so admins get an alert if parsing fails), filters coin posts and builds a short text (`draft.js`), sends it to `BOT_ADMIN_IDS` with ✅/✏️/❌ buttons. Posts older than 3 days are ignored
-- Sale starts come from NBU shop emails: an admin sends the bot the email's web link (`app.sendexpert.com/…/view/…`) and gets a draft (`email.js`). Links from the email are personal to the subscriber, so news link to `coins.bank.gov.ua` instead
+- Sale starts come from NBU shop emails: `newsMail` (every 5 min) → `checkMail()` reads the dedicated mailbox `NEWS_MAIL_USER` over IMAP, read-only (`mailbox.js`); admins get an alert if the mailbox or an email can't be read. Or an admin sends the bot the email's web link (`app.sendexpert.com/…/view/…`) and gets a draft (`email.js`). Links from the email are personal to the subscriber, so news link to `coins.bank.gov.ua` instead
 - `newsSend` (every 5 min) → `sendApprovedNews()`: sends in batches of 20, resuming from a cursor saved *before* each batch, so a crash never sends twice
 - Firestore (`store.js`): `bot_news/<tg<postId> or mail<mailingId>>` (`draft` → `approved` → `sent`, or `skipped`), `bot_subscribers/<userId>` (exists = subscribed; deleted on a 403), `bot_news_state`
 - Approval uses the strict `isAdminId()` from `app/admin.js`: with `BOT_ADMIN_IDS` unset nobody can approve, unlike `/stats`
@@ -89,6 +89,7 @@ Password reset emails a WordPress-generated link pointing at `wp-login.php?actio
 | `API_BASE_URL` | WPGraphQL endpoint |
 | `WEBAPP_URL` | Public URL of the r-numismat Mini App; unset disables the Mini App button and `/app` |
 | `BOT_ADMIN_IDS` | Comma-separated Telegram IDs who review news drafts and may run `/stats`; unset leaves `/stats` open and disables news drafts (set in `.env.numismat-8502` for prod) |
+| `NEWS_MAIL_USER` | Mailbox that receives NBU shop emails; unset disables reading it (prod only) |
 
 Copy `.env.example` to `.env.development` for local dev.
 
@@ -97,9 +98,9 @@ Copy `.env.example` to `.env.development` for local dev.
 The bot runs as the 2nd-gen function `numismatWebhook` (Node 22, `europe-west3`) in its own GCP/Firebase project **`numismat-8502`** (`.firebaserc`). It is isolated from the unrelated `my-budget-eb39d` project it used to share — don't touch that one.
 
 - **Firestore** `(default)` in `numismat-8502` (`europe-central2`) stores user sessions (`bot_sessions`, contains JWTs; security rules deny all client access) and analytics: `bot_events`, `bot_stats/counters`, `bot_users` (see `app/analytics.js`, `/stats`). `start` events store the deep-link source (`t.me/<bot>?start=<source>`), language, and username/premium flags; a user who blocks within 10 s of `/start` without doing anything gets `quickBlock: true`. `firebase-admin` uses the function's default credentials, so no key file is needed.
-- **Secrets** (Secret Manager): `BOT_TOKEN`. Set with `firebase functions:secrets:set <NAME> --project numismat-8502`.
-- **Plain params** come from `.env.numismat-8502` (gitignored): `API_BASE_URL`, `WEBAPP_URL`, `BOT_ADMIN_IDS`.
-- **Scheduled functions:** `newsCheck`, `newsSend` (Cloud Scheduler).
+- **Secrets** (Secret Manager): `BOT_TOKEN`, `NEWS_MAIL_PASSWORD` (mailbox with NBU emails). Set with `firebase functions:secrets:set <NAME> --project numismat-8502`.
+- **Plain params** come from `.env.numismat-8502` (gitignored): `API_BASE_URL`, `WEBAPP_URL`, `BOT_ADMIN_IDS`, `NEWS_MAIL_USER`.
+- **Scheduled functions:** `newsCheck`, `newsMail`, `newsSend` (Cloud Scheduler).
 - **Required APIs:** Cloud Scheduler (for the news functions), Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Secret Manager, Firestore (all but Cloud Scheduler already enabled).
 - **Image cleanup:** `firebase functions:artifacts:setpolicy --location europe-west3 --project numismat-8502` (already applied, 1 day).
 
