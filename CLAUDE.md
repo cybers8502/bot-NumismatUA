@@ -75,7 +75,7 @@ Password reset emails a WordPress-generated link pointing at `wp-login.php?actio
 - `chart_(\d+)`: renders `getPriceHistory` as a line chart via `app/chart.js` (QuickChart.io short-URL API) and sends it as a photo
 
 **`app/news/`** — news about new NBU coins, sent only to subscribers and only after an admin approves:
-- `newsCheck` (every 15 min) → `checkNews()`: parses the public page `t.me/s/nbu_ua` (`channel.js`; HTML, so admins get an alert if parsing fails), filters coin posts and builds a short text (`draft.js`), sends it to `BOT_ADMIN_IDS` with ✅/✏️/❌ buttons. Posts older than 3 days are ignored
+- `newsCheck` (every 15 min) → `checkNews()`: parses the public page `t.me/s/nbu_ua` (`channel.js`; HTML, so admins get an alert if parsing fails), filters posts about new coins, collectible banknotes and sets, and builds a short text (`draft.js`), sends it to `BOT_ADMIN_IDS` with ✅/✏️/❌ buttons. Posts older than 3 days are ignored
 - Sale starts come from NBU shop emails: `newsMail` (every 5 min) → `checkMail()` reads the dedicated mailbox `NEWS_MAIL_USER` over IMAP, read-only (`mailbox.js`); admins get an alert if the mailbox or an email can't be read. Or an admin sends the bot the email's web link (`app.sendexpert.com/…/view/…`) and gets a draft (`email.js`). Links from the email are personal to the subscriber, so news link to `coins.bank.gov.ua` instead
 - `newsSend` (every 5 min) → `sendApprovedNews()`: sends in batches of 20, resuming from a cursor saved *before* each batch, so a crash never sends twice
 - Firestore (`store.js`): `bot_news/<tg<postId> or mail<mailingId>>` (`draft` → `approved` → `sent`, or `skipped`), `bot_subscribers/<userId>` (exists = subscribed; deleted on a 403), `bot_news_state`

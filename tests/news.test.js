@@ -82,6 +82,7 @@ describe('drafts', () => {
     expect(isCoinNews(COIN_POST)).toBe(true);
     expect(extractFacts(COIN_POST)).toEqual({
       isSet: false,
+      isBanknote: false,
       title: 'Рік Кози',
       denomination: '5 гривень',
       metal: 'нейзильберу',
@@ -106,6 +107,23 @@ describe('drafts', () => {
     expect(buildDraftText(text)).toBe(
       '🪙 Новий набір монет «Монети України 2026»\n\nТираж: 10 000 шт.\nПродаж: з 18 грудня 2026 року',
     );
+  });
+
+  test('drafts a set of banknotes', () => {
+    const text =
+      'Випускаємо особливий колекційний набір банкнот «До 30-річчя грошової реформи в Україні».\n' +
+      '▪️пам’ятна банкнота номіналом 20 гривень зразка 2016 року;\n' +
+      'Тираж набору – 950 штук.';
+    expect(isCoinNews(text)).toBe(true);
+    expect(buildDraftText(text)).toBe(
+      '💵 Новий набір банкнот «До 30-річчя грошової реформи в Україні»\n\nТираж: 950 шт.\nСтарт продажу: стежте на сайті НБУ.',
+    );
+  });
+
+  test('ignores the replacement of ordinary banknotes', () => {
+    expect(
+      isCoinNews('Заміна банкнот номіналом 50 і 200 гривень зразка 2003 року.'),
+    ).toBe(false);
   });
 
   test('escapes HTML', () => {

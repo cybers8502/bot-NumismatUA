@@ -5,20 +5,31 @@ const { escapeHtml } = require('../utils');
 // Telegram's caption limit is 1024; leaves room for the source link.
 const MAX_NEWS_LENGTH = 900;
 
-const MENTIONS_COIN = /пам.ятн\p{L}*\s+монет|наб[іо]р\p{L}*[^.\n]{0,40}монет/iu;
+const COIN = /пам.ятн\p{L}*\s+монет/iu;
+const BANKNOTE = /(?:пам.ятн|сувенірн|колекційн)\p{L}*\s+банкнот/iu;
+const SET = /наб[іо]р\p{L}*[^.\n]{0,40}(монет|банкнот)/iu;
 const HAS_DETAILS = /тираж|номінал/iu;
 
-/** Loose on purpose: an admin reviews every draft before it is sent. */
+/**
+ * New coins, collectible banknotes and sets of either. Loose on purpose: an
+ * admin reviews every draft before it is sent.
+ */
 function isCoinNews(text) {
-  return MENTIONS_COIN.test(text) && HAS_DETAILS.test(text);
+  return (
+    [COIN, BANKNOTE, SET].some((regex) => regex.test(text)) &&
+    HAS_DETAILS.test(text)
+  );
 }
 
 function extractFacts(text) {
   const find = (regex) => text.match(regex)?.[1]?.trim() ?? null;
-  const isSet = /наб[іо]р\p{L}*[^.\n]{0,40}монет/iu.test(text);
-  const noun = isSet ? 'наб[іо]р' : 'монет';
+  const setOf = text.match(SET)?.[1].toLowerCase();
+  const isSet = Boolean(setOf);
+  const isBanknote = isSet ? setOf === 'банкнот' : !COIN.test(text);
+  const noun = isSet ? 'наб[іо]р' : isBanknote ? 'банкнот' : 'монет';
   return {
     isSet,
+    isBanknote,
     // The name in quotes after "монета"/"набір", but not the name of a series.
     title: find(
       new RegExp(
@@ -47,7 +58,9 @@ function extractFacts(text) {
 /** Plain text of the draft; its first line is shown in bold. */
 function buildDraftText(text) {
   const facts = extractFacts(text);
-  const kind = facts.isSet ? 'Новий набір монет' : 'Нова пам’ятна монета';
+  const kind = facts.isSet
+    ? `Новий набір ${facts.isBanknote ? 'банкнот' : 'монет'}`
+    : `Нова пам’ятна ${facts.isBanknote ? 'банкнота' : 'монета'}`;
   const details = [
     facts.denomination && `Номінал: ${facts.denomination}`,
     facts.metal && `Матеріал: зі ${facts.metal}`.replace('зі н', 'з н'),
@@ -57,7 +70,7 @@ function buildDraftText(text) {
       : 'Старт продажу: стежте на сайті НБУ.',
   ].filter(Boolean);
   return [
-    `🪙 ${kind}${facts.title ? ` «${facts.title}»` : ' НБУ'}`,
+    `${facts.isBanknote ? '💵' : '🪙'} ${kind}${facts.title ? ` «${facts.title}»` : ' НБУ'}`,
     '',
     ...details,
   ].join('\n');
